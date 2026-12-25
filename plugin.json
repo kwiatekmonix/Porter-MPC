@@ -1,0 +1,47 @@
+{
+  "name": "Porter",
+  "manufacturer": "Ml Dean",
+  "version": "1.0.0",
+  "sdk-version": "1.2",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "Ma51",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "category": "Effect",
+  "shortName": "Porter",
+  "knobs": [
+    {
+      "parameter": 1,
+      "label": "Cab"
+    },
+    {
+      "parameter": 2,
+      "label": "Mic"
+    },
+    {
+      "parameter": 6,
+      "label": "Sustain"
+    }
+  ],
+  "shiftKnobs": [
+    {
+      "parameter": 7,
+      "label": "Tweeter"
+    },
+    {
+      "parameter": 8,
+      "label": "DI Mix"
+    },
+    {
+      "parameter": 0,
+      "label": "Level"
+    }
+  ],
+  "file32": "VST/porter-arm32.so",
+  "file64": "VST/porter-arm64.so",
+  "description": "Porter: bass speaker cabinet with four cabs, tweeter, DI mix and sustain.",
+  "author": "Ml Dean",
+  "url": "",
+  "license": "MIT"
+}
