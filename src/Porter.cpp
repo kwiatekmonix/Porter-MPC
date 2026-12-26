@@ -4,6 +4,11 @@
 // responses), microphone position, distance, a tweeter path (polarity inverted,
 // so it adds up with the cabinet), a DI mix, low / high cut and "Sustain".
 
+//
+// Blend mixes in the untouched input. That dry path goes through one all-pass
+// filter (flat level) at each high-pass / low-pass corner of the cabinet and of
+// the cut controls, so it stays in phase with the cabinet.
+
 #include "mpc_plugin.h"
 
 #include <cmath>
@@ -12,7 +17,7 @@
 
 namespace {
 
-enum ParamIndex { kLevel = 0, kCab, kMic, kDist, kLow, kHigh, kSustain, kTweeter, kDi, kNumParams };
+enum ParamIndex { kLevel = 0, kCab, kMic, kDist, kLow, kHigh, kSustain, kTweeter, kDi, kBlend, kNumParams };
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr int kMaxStages = 16, kCabs = 4;
@@ -88,11 +93,12 @@ public:
         addParam(mpc::floatParam("sustain", "Sustain", 0, 10, 3, "", 1));
         addParam(mpc::floatParam("tweeter", "Tweeter", 0, 10, 1.5f, "", 1));
         addParam(mpc::floatParam("dimix", "DI Mix", 0, 10, 0.7f, "", 1));
+        addParam(mpc::floatParam("blend", "Blend", 0, 100, 100, "%", 0));
 
         // built-in programs
         addProgram("8x10",         {0, 2, 7, 1.5f, 35, 7000, 3, 1.5f, 0.7f});
         addProgram("1x15 Vintage", {0, 0, 7, 9,    35, 5000, 3, 5,    3});
-        addProgram("4x10",         {0, 1, 3, 3,    35, 7000, 3, 3,    0});
+        addProgram("4x10",         {0, 1, 9, 3,    35, 9000, 0.5f, 7, 0});
         addProgram("1x18",         {0, 3, 3, 3,    35, 7000, 3, 3,    0});
     }
 
@@ -107,6 +113,7 @@ public:
     {
         clearFilters();
         env_ = 0; cab_ = -1; mic_ = dist_ = low_ = high_ = -1;
+        blend_ = -1;
         gain_ = -1; tw_ = di_ = -1;
     }
 
@@ -123,6 +130,10 @@ public:
         if (gain_ < 0) { gain_ = target; tw_ = twT; di_ = diT; }
         const float step = (target - gain_) / ctx.numFrames;
         const float twStep = (twT - tw_) / ctx.numFrames, diStep = (diT - di_) / ctx.numFrames;
+        const float blendT = get(kBlend) / 100.0f;
+        if (blend_ < 0) blend_ = blendT;
+        const float blendStep = (blendT - blend_) / ctx.numFrames;
+        const bool mix = blend_ < 1.0f || blendT < 1.0f;       // at 100 % the output is left untouched
         const float k = get(kSustain) * 0.065f;                 // 10: about 3:1
         const float ref = db(-6.7f), floor = db(-52.0f);
 
@@ -145,14 +156,38 @@ public:
 
             gain_ += step;
             tw_ += twStep; di_ += diStep;
-            const float yl = (float)run(a * g, 0, trim) * gain_, yr = (float)run(b * g, 1, trim) * gain_;
+            float yl = (float)run(a * g, 0, trim) * gain_, yr = (float)run(b * g, 1, trim) * gain_;
+            // the dry path always runs, so turning Blend does not click
+            const float dl = (float)align(a, 0), dr = (float)align(b, 1);
+            blend_ += blendStep;
+            if (mix) { yl = dl + blend_ * (yl - dl); yr = dr + blend_ * (yr - dr); }
             oL[i] = oR ? yl : 0.5f * (yl + yr);
             if (oR) oR[i] = yr;
         }
     }
 
 private:
-    void clearFilters() { for (int ch = 0; ch < 2; ++ch) { for (int s = 0; s < kMaxStages; ++s) z_[ch][s] = State(); for (int s = 0; s < kSide; ++s) side_[ch][s] = State(); } }
+    static Coef allpass(double f, double fs)
+    {
+        const double k = std::tan(kPi * std::fmin(f, 0.45 * fs) / fs);
+        Coef a; a.b0 = (k - 1) / (k + 1); a.b1 = 1; a.a1 = a.b0;
+        return a;
+    }
+
+    inline double align(double x, int ch)
+    {
+        State* z = alignZ_[ch];
+        for (int s = 0; s < nAlign_; ++s)
+        {
+            const Coef& c = alignCoef_[s];
+            const double y = c.b0 * x + z[s].z1;
+            z[s].z1 = c.b1 * x - c.a1 * y;
+            x = y;
+        }
+        return x;
+    }
+
+    void clearFilters() { for (auto& ch : alignZ_) for (State& s : ch) s = State(); for (int ch = 0; ch < 2; ++ch) { for (int s = 0; s < kMaxStages; ++s) z_[ch][s] = State(); for (int s = 0; s < kSide; ++s) side_[ch][s] = State(); } }
 
     // coefficients are recomputed only when a control has moved
     void update()
@@ -168,6 +203,11 @@ private:
         coef_[n++] = rbj(HS, 2000, (3 - mic) * 1.1, 0.7, fs_);
         coef_[n++] = rbj(LS, 150, (3 - dist) * 0.8, 0.7, fs_);
         n_ = n;
+        nAlign_ = 0;
+        for (int s = 0; s < c.n; ++s)
+            if (c.s[s].t == HP || c.s[s].t == LP) alignCoef_[nAlign_++] = allpass(c.s[s].f, fs_);
+        alignCoef_[nAlign_++] = allpass(low, fs_);
+        alignCoef_[nAlign_++] = allpass(high, fs_);
         sideCoef_[0] = rbj(HP, 3500, 0, 0.707, fs_);            // tweeter
         sideCoef_[1] = rbj(LP, 9000, 0, 0.707, fs_);
         sideCoef_[2] = rbj(LP, 2500, 0, 0.707, fs_);            // DI
@@ -200,7 +240,7 @@ private:
         info.name         = "Porter";
         info.vendor       = "Ml Dean";
         info.uniqueId     = MPC_FOURCC('M', 'a', '5', '1');
-        info.version      = 1000;
+        info.version      = 1100;
         info.isInstrument = false;
         info.numInputs    = 2;
         info.numOutputs   = 2;
@@ -209,6 +249,11 @@ private:
     }
 
     double fs_ = 44100.0;
+    static constexpr int kAlign = 6;
+    Coef alignCoef_[kAlign];
+    State alignZ_[2][kAlign];
+    int nAlign_ = 0;
+    float blend_ = -1;
     static constexpr int kSide = 5;
     Coef coef_[kMaxStages], sideCoef_[kSide];
     State side_[2][kSide];

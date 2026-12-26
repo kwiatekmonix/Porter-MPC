@@ -1,6 +1,6 @@
 # Porter
 
-**[Paczka do instalacji](release/Porter_1.0.0_MPC.zip)** · **[Instrukcja obsługi (PL)](INSTRUKCJA.md)** · MIT
+**[Paczka do instalacji](release/Porter_1.1.0_MPC.zip)** · **[Instrukcja obsługi (PL)](INSTRUKCJA.md)** · MIT
 
 Bass speaker cabinet for the Akai MPC (insert effect), with a tweeter, a DI mix and a sustain control. By Ml Dean.
 
@@ -16,6 +16,7 @@ Bass speaker cabinet for the Akai MPC (insert effect), with a tweeter, a DI mix 
 | DI Mix | blends in the signal from ahead of the cabinet, top cut at 2.5 kHz |
 | Low Cut / High Cut | trim the lows and highs |
 | Level | output level |
+| Blend | parallel mix: 0 = untouched input, 100 = cabinet only (default) |
 
 The cabinets are synthesized (chains of biquad filters tuned by hand). No impulse responses are used, and they are not
 copies of any real cabinet. Put it after a distortion or a preamp, for example [Perry](https://github.com/kwiatekmonix/Perry-MPC).
