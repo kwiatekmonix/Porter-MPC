@@ -1,6 +1,6 @@
 # Porter
 
-**[Paczka do instalacji](release/Porter_1.1.0_MPC.zip)** · **[Instrukcja obsługi (PL)](INSTRUKCJA.md)** · MIT
+**[Paczka do instalacji na MPC](release/Porter_1.1.0_MPC.zip)** · **[Paczka DAW (Windows, Linux)](release/Porter_1.1.0_DAW.zip)** · **[Instrukcja obsługi (PL)](INSTRUKCJA.md)** · MIT
 
 Bass speaker cabinet for the Akai MPC (insert effect), with a tweeter, a DI mix and a sustain control. By Ml Dean.
 
